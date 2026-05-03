@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Portfolio Tracker</title>
+  <meta name="description" content="Persönlicher Portfolio Tracker">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1a1a1a" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Portfolio">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+  <style>
+    :root {
+      --bg-primary: #ffffff;
+      --bg-secondary: #f5f5f5;
+      --bg-tertiary: #efefef;
+      --text-primary: #111111;
+      --text-secondary: #666666;
+      --border: rgba(0,0,0,0.1);
+      --border-strong: rgba(0,0,0,0.2);
+      --radius-md: 8px;
+      --radius-lg: 12px;
+      --pos: #1D9E75;
+      --neg: #D85A30;
+      --accent: #378ADD;
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-primary: #1a1a1a;
+        --bg-secondary: #252525;
+        --bg-tertiary: #2f2f2f;
+        --text-primary: #f0f0f0;
+        --text-secondary: #999999;
+        --border: rgba(255,255,255,0.1);
+        --border-strong: rgba(255,255,255,0.2);
+      }
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; overflow: hidden; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg-tertiary); color: var(--text-primary); font-size: 15px; }
+
+    /* Layout */
+    #app { display: flex; flex-direction: column; height: 100%; }
+    #header { background: var(--bg-primary); border-bottom: 0.5px solid var(--border); padding: 12px 16px 10px; padding-top: calc(12px + env(safe-area-inset-top, 0px)); flex-shrink: 0; }
+    #header h1 { font-size: 17px; font-weight: 600; }
+    #header .subtitle { font-size: 12px; color: var(--text-secondary); margin-top: 1px; }
+    #content { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 12px calc(70px + var(--safe-bottom)); }
+    #tab-bar { position: fixed; bottom: 0; left: 0; right: 0; background: var(--bg-primary); border-top: 0.5px solid var(--border); display: flex; padding-bottom: var(--safe-bottom); z-index: 100; }
+    .tab { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 8px 4px 6px; cursor: pointer; gap: 3px; border: none; background: transparent; color: var(--text-secondary); font-size: 10px; transition: color 0.15s; }
+    .tab.active { color: var(--accent); }
+    .tab svg { width: 22px; height: 22px; }
+
+    /* Pages */
+    .page { display: none; }
+    .page.active { display: block; }
+
+    /* Cards */
+    .card { background: var(--bg-primary); border-radius: var(--radius-lg); border: 0.5px solid var(--border); padding: 14px; margin-bottom: 10px; }
+    .card-title { font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
+
+    /* Metric grid */
+    .metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+    .metric-grid.cols3 { grid-template-columns: 1fr 1fr 1fr; }
+    .metric { background: var(--bg-primary); border-radius: var(--radius-md); border: 0.5px solid var(--border); padding: 10px 12px; }
+    .metric-label { font-size: 10px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 3px; }
+    .metric-value { font-size: 18px; font-weight: 500; }
+    .metric-sub { font-size: 11px; margin-top: 1px; }
+
+    /* Position rows */
+    .position-row { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 0.5px solid var(--border); cursor: pointer; }
+    .position-row:last-child { border-bottom: none; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+    .pos-info { flex: 1; min-width: 0; }
+    .pos-name { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pos-meta { font-size: 12px; color: var(--text-secondary); margin-top: 1px; }
+    .pos-right { text-align: right; flex-shrink: 0; }
+    .pos-value { font-size: 14px; font-weight: 500; }
+    .pos-return { font-size: 12px; margin-top: 1px; }
+
+    /* Badge */
+    .badge { font-size: 10px; padding: 2px 6px; border-radius: 20px; }
+    .badge-etf { background: #E6F1FB; color: #185FA5; }
+    .badge-aktie { background: #EAF3DE; color: #3B6D11; }
+    .badge-crypto { background: #FAEEDA; color: #854F0B; }
+    .badge-anleihe { background: #EEEDFE; color: #3C3489; }
+    .badge-cash { background: #f1efe8; color: #5F5E5A; }
+
+    /* Colors */
+    .pos-color { color: var(--pos); }
+    .neg-color { color: var(--neg); }
+
+    /* Forms */
+    .form-section { margin-bottom: 16px; }
+    .form-section label { display: block; font-size: 12px; color: var(--text-secondary); margin-bottom: 5px; }
+    .form-section input, .form-section select {
+      width: 100%; padding: 10px 12px; border-radius: var(--radius-md);
+      border: 0.5px solid var(--border-strong); background: var(--bg-secondary);
+      color: var(--text-primary); font-size: 15px; font-family: inherit;
+      -webkit-appearance: none; appearance: none;
+    }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .btn { width: 100%; padding: 13px; border-radius: var(--radius-lg); font-size: 15px; font-weight: 500; border: none; cursor: pointer; font-family: inherit; transition: opacity 0.15s; }
+    .btn-primary { background: var(--accent); color: white; }
+    .btn-secondary { background: var(--bg-secondary); color: var(--text-primary); margin-top: 8px; }
+    .btn:active { opacity: 0.75; }
+    .btn-danger-sm { background: none; border: none; color: var(--neg); font-size: 13px; padding: 4px 8px; cursor: pointer; font-family: inherit; }
+
+    /* Charts */
+    .chart-wrap { position: relative; width: 100%; }
+
+    /* Savings rows */
+    .savings-row { padding: 11px 0; border-bottom: 0.5px solid var(--border); }
+    .savings-row:last-child { border-bottom: none; }
+    .savings-row-top { display: flex; justify-content: space-between; align-items: center; }
+    .savings-row-bot { font-size: 12px; color: var(--text-secondary); margin-top: 3px; display: flex; gap: 12px; }
+
+    /* Monthly rows */
+    .month-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 0.5px solid var(--border); font-size: 13px; }
+    .month-row:last-child { border-bottom: none; }
+    .month-detail { font-size: 11px; color: var(--text-secondary); }
+
+    /* Edit overlay */
+    #edit-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 200; align-items: flex-end; }
+    #edit-overlay.open { display: flex; }
+    #edit-sheet { background: var(--bg-primary); border-radius: 20px 20px 0 0; padding: 20px 16px; padding-bottom: calc(20px + var(--safe-bottom)); width: 100%; max-height: 85vh; overflow-y: auto; }
+    #edit-sheet h2 { font-size: 17px; font-weight: 600; margin-bottom: 16px; }
+
+    /* Alloc bars */
+    .alloc-bar-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .alloc-bar-label { font-size: 12px; color: var(--text-secondary); width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 0; }
+    .alloc-bar-bg { flex: 1; height: 5px; border-radius: 3px; background: var(--bg-tertiary); overflow: hidden; }
+    .alloc-bar-fill { height: 100%; border-radius: 3px; transition: width 0.4s; }
+    .alloc-pct { font-size: 12px; font-weight: 500; width: 36px; text-align: right; flex-shrink: 0; }
+
+    /* Section header */
+    .section-hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .add-btn { font-size: 13px; color: var(--accent); background: none; border: none; cursor: pointer; font-family: inherit; padding: 0; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div id="header">
+    <h1>Portfolio</h1>
+    <div class="subtitle" id="header-subtitle">Wird geladen...</div>
+  </div>
+
+  <div id="content">
+
+    <!-- OVERVIEW -->
+    <div class="page active" id="page-overview">
+      <div class="metric-grid" id="metrics-overview"></div>
+      <div class="card">
+        <div class="card-title">Entwicklung</div>
+        <div class="chart-wrap" style="height:160px"><canvas id="chartGrowth" role="img" aria-label="Portfolio-Entwicklung"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Allokation</div>
+        <div style="display:flex;gap:12px;align-items:center;">
+          <div style="position:relative;width:110px;height:110px;flex-shrink:0"><canvas id="chartAlloc" role="img" aria-label="Allokation"></canvas></div>
+          <div style="flex:1" id="alloc-bars"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Positionen</div>
+        <div id="overview-positions"></div>
+      </div>
+    </div>
+
+    <!-- POSITIONS -->
+    <div class="page" id="page-positions">
+      <div class="card">
+        <div class="section-hdr">
+          <span class="card-title" style="margin-bottom:0">Alle Positionen</span>
+          <button class="add-btn" onclick="showPage('add')">+ Hinzufügen</button>
+        </div>
+        <div id="positions-list"></div>
+      </div>
+      <div id="edit-overlay">
+        <div id="edit-sheet">
+          <h2>Position bearbeiten</h2>
+          <div class="form-section"><label>Name</label><input id="e-name" type="text"></div>
+          <div class="form-section"><label>Typ</label><select id="e-type"><option>ETF</option><option>Aktie</option><option>Crypto</option><option>Anleihe</option><option>Cash</option></select></div>
+          <div class="form-row">
+            <div class="form-section"><label>Anteile</label><input id="e-shares" type="number" step="any" inputmode="decimal"></div>
+            <div class="form-section"><label>Akt. Kurs (€)</label><input id="e-price" type="number" step="any" inputmode="decimal"></div>
+          </div>
+          <div class="form-row">
+            <div class="form-section"><label>Kaufkurs (€)</label><input id="e-buy" type="number" step="any" inputmode="decimal"></div>
+            <div class="form-section"><label>Rendite p.a. (%)</label><input id="e-return" type="number" step="any" inputmode="decimal"></div>
+          </div>
+          <div class="form-section"><label>Dividende p.a. (%)</label><input id="e-div" type="number" step="any" inputmode="decimal"></div>
+          <button class="btn btn-primary" onclick="saveEdit()">Speichern</button>
+          <button class="btn btn-secondary" onclick="closeEdit()">Abbrechen</button>
+          <button class="btn btn-secondary" style="color:var(--neg)" onclick="deleteFromEdit()">Position löschen</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SPARPLÄNE -->
+    <div class="page" id="page-savings">
+      <div class="metric-grid cols3" id="savings-metrics"></div>
+      <div class="card">
+        <div class="section-hdr">
+          <span class="card-title" style="margin-bottom:0">Aktive Sparpläne</span>
+          <button class="add-btn" onclick="toggleAddSavings()">+ Neu</button>
+        </div>
+        <div id="savings-list"></div>
+      </div>
+      <div id="add-savings-card" style="display:none" class="card">
+        <div class="card-title">Neuer Sparplan</div>
+        <div class="form-section"><label>Position</label><select id="sp-asset"></select></div>
+        <div class="form-row">
+          <div class="form-section"><label>Betrag (€)</label><input id="sp-amount" type="number" inputmode="decimal" placeholder="100"></div>
+          <div class="form-section"><label>Rhythmus</label><select id="sp-interval"><option>Monatlich</option><option>Zweimonatlich</option><option>Quartalsweise</option></select></div>
+        </div>
+        <div class="form-section"><label>Nächste Ausführung</label><input id="sp-next" type="date"></div>
+        <button class="btn btn-primary" onclick="addSavingsPlan()">Sparplan speichern</button>
+        <button class="btn btn-secondary" onclick="toggleAddSavings()">Abbrechen</button>
+      </div>
+    </div>
+
+    <!-- MONATSVERLAUF -->
+    <div class="page" id="page-monthly">
+      <div class="card">
+        <div class="card-title">Letzten 6 Monate</div>
+        <div class="chart-wrap" style="height:200px"><canvas id="chartMonthly" role="img" aria-label="Monatsverlauf"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Aufschlüsselung</div>
+        <div id="monthly-breakdown"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">12-Monats Prognose</div>
+        <div class="chart-wrap" style="height:180px"><canvas id="chartForecast" role="img" aria-label="Prognose"></canvas></div>
+        <div id="forecast-legend" style="display:flex;gap:14px;margin-top:10px;font-size:11px;color:var(--text-secondary);flex-wrap:wrap;"></div>
+      </div>
+    </div>
+
+    <!-- NEUE POSITION -->
+    <div class="page" id="page-add">
+      <div class="card">
+        <div class="card-title">Neue Position</div>
+        <div class="form-section"><label>Name / ISIN / Ticker</label><input id="f-name" type="text" placeholder="z.B. Vanguard FTSE All-World"></div>
+        <div class="form-row">
+          <div class="form-section"><label>Typ</label><select id="f-type"><option>ETF</option><option>Aktie</option><option>Crypto</option><option>Anleihe</option><option>Cash</option></select></div>
+          <div class="form-section"><label>Farbe</label><select id="f-color">
+            <option value="#378ADD">Blau</option><option value="#1D9E75">Grün</option>
+            <option value="#D85A30">Coral</option><option value="#7F77DD">Lila</option>
+            <option value="#EF9F27">Amber</option><option value="#D4537E">Pink</option>
+            <option value="#639922">Hellgrün</option><option value="#888780">Grau</option>
+          </select></div>
+        </div>
+        <div class="form-row">
+          <div class="form-section"><label>Anteile</label><input id="f-shares" type="number" step="any" inputmode="decimal" placeholder="10"></div>
+          <div class="form-section"><label>Akt. Kurs (€)</label><input id="f-price" type="number" step="any" inputmode="decimal" placeholder="100"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-section"><label>Kaufkurs (€)</label><input id="f-buy" type="number" step="any" inputmode="decimal" placeholder="95"></div>
+          <div class="form-section"><label>Einstandswert (€)</label><input id="f-cost" type="number" step="any" inputmode="decimal" placeholder="950"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-section"><label>Rendite p.a. (%)</label><input id="f-return" type="number" step="any" inputmode="decimal" placeholder="7"></div>
+          <div class="form-section"><label>Dividende (%)</label><input id="f-div" type="number" step="any" inputmode="decimal" placeholder="2"></div>
+        </div>
+        <button class="btn btn-primary" onclick="addPosition()">Position speichern</button>
+        <button class="btn btn-secondary" onclick="showPage('overview')">Abbrechen</button>
+      </div>
+    </div>
+
+  </div><!-- end #content -->
+
+  <div id="tab-bar">
+    <button class="tab active" onclick="showPage('overview')" id="tab-overview">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+      Übersicht
+    </button>
+    <button class="tab" onclick="showPage('positions')" id="tab-positions">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+      Positionen
+    </button>
+    <button class="tab" onclick="showPage('savings')" id="tab-savings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 1 0 0 7h5a3.5 3.5 0 1 1 0 7H6"/></svg>
+      Sparpläne
+    </button>
+    <button class="tab" onclick="showPage('monthly')" id="tab-monthly">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      Verlauf
+    </button>
+    <button class="tab" onclick="showPage('add')" id="tab-add">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+      Hinzufügen
+    </button>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'portfolio_v2';
+const PLANS_KEY = 'savings_plans_v2';
+const COLORS = ['#378ADD','#1D9E75','#D85A30','#7F77DD','#EF9F27','#D4537E','#639922','#888780'];
+
+let portfolio = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') || [
+  { name: 'Vanguard FTSE All-World', type: 'ETF', shares: 25, price: 118.50, buyPrice: 98.20, expectedReturn: 7, dividend: 1.8, color: '#378ADD' },
+  { name: 'MSCI World Momentum', type: 'ETF', shares: 15, price: 72.30, buyPrice: 61.00, expectedReturn: 8, dividend: 0.5, color: '#1D9E75' },
+  { name: 'Apple Inc.', type: 'Aktie', shares: 10, price: 185.40, buyPrice: 155.00, expectedReturn: 9, dividend: 0.5, color: '#D85A30' },
+  { name: 'Bitcoin ETP', type: 'Crypto', shares: 5, price: 48.20, buyPrice: 32.00, expectedReturn: 15, dividend: 0, color: '#EF9F27' },
+  { name: 'iShares Euro Govt Bond', type: 'Anleihe', shares: 20, price: 103.10, buyPrice: 104.00, expectedReturn: 3, dividend: 3.2, color: '#7F77DD' },
+];
+
+let savingsPlans = JSON.parse(localStorage.getItem(PLANS_KEY) || 'null') || [
+  { assetIndex: 0, amount: 150, interval: 'Monatlich', nextDate: '2026-06-01', invested: 1800 },
+  { assetIndex: 1, amount: 75, interval: 'Monatlich', nextDate: '2026-06-15', invested: 900 },
+];
+
+function save() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(portfolio));
+  localStorage.setItem(PLANS_KEY, JSON.stringify(savingsPlans));
+}
+
+let editIndex = -1;
+let chartGrowth, chartAlloc, chartMonthly, chartForecast;
+
+function fmt(n, d=2) { return new Intl.NumberFormat('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d }).format(n); }
+function eur(n) { return '€' + fmt(n); }
+function pct(n) { return (n >= 0 ? '+' : '') + fmt(n, 2) + '%'; }
+function totalValue() { return portfolio.reduce((s,a) => s + a.shares * a.price, 0); }
+function totalCost() { return portfolio.reduce((s,a) => s + a.shares * (a.costBasis || a.buyPrice), 0); }
+function totalDiv() { return portfolio.reduce((s,a) => s + a.shares * a.price * (a.dividend/100), 0); }
+function monthlyRate() { return savingsPlans.reduce((s,p) => { const m = p.interval==='Monatlich'?1:p.interval==='Zweimonatlich'?0.5:0.33; return s + p.amount*m; }, 0); }
+function badgeClass(t) { return 'badge badge-' + t.toLowerCase(); }
+
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  const tabEl = document.getElementById('tab-' + (name === 'add' ? 'add' : name));
+  if (tabEl) tabEl.classList.add('active');
+  document.getElementById('content').scrollTop = 0;
+  if (name === 'overview') renderOverview();
+  if (name === 'positions') renderPositions();
+  if (name === 'savings') renderSavings();
+  if (name === 'monthly') renderMonthly();
+  renderHeader();
+}
+
+function renderHeader() {
+  const tv = totalValue(), tc = totalCost(), g = tv - tc, gp = (g/tc)*100;
+  document.getElementById('header-subtitle').innerHTML =
+    `<span style="font-weight:500">${eur(tv)}</span> &nbsp;·&nbsp; <span class="${g>=0?'pos-color':'neg-color'}">${pct(gp)}</span>`;
+}
+
+function renderOverview() {
+  const tv = totalValue(), tc = totalCost(), g = tv - tc, gp = (g/tc)*100;
+  document.getElementById('metrics-overview').innerHTML = `
+    <div class="metric"><div class="metric-label">Gesamtwert</div><div class="metric-value" style="font-size:22px">${eur(tv)}</div></div>
+    <div class="metric"><div class="metric-label">Gewinn / Verlust</div><div class="metric-value ${g>=0?'pos-color':'neg-color'}">${eur(g)}</div><div class="metric-sub ${g>=0?'pos-color':'neg-color'}">${pct(gp)}</div></div>
+    <div class="metric"><div class="metric-label">Eingesetzt</div><div class="metric-value">${eur(tc)}</div></div>
+    <div class="metric"><div class="metric-label">Div. p.a.</div><div class="metric-value pos-color">${eur(totalDiv())}</div><div class="metric-sub" style="color:var(--text-secondary)">${eur(totalDiv()/12)}/Mo.</div></div>
+  `;
+
+  // Alloc bars
+  document.getElementById('alloc-bars').innerHTML = portfolio.map(a => {
+    const p = (a.shares * a.price / tv * 100);
+    return `<div class="alloc-bar-row">
+      <div class="alloc-bar-label">${a.name.split(' ').slice(0,2).join(' ')}</div>
+      <div class="alloc-bar-bg"><div class="alloc-bar-fill" style="width:${p.toFixed(1)}%;background:${a.color}"></div></div>
+      <div class="alloc-pct">${p.toFixed(0)}%</div>
+    </div>`;
+  }).join('');
+
+  // Positions list
+  document.getElementById('overview-positions').innerHTML = portfolio.map((a,i) => {
+    const val = a.shares * a.price, cost = a.shares * (a.costBasis || a.buyPrice), g = val - cost, gp = (g/cost)*100;
+    return `<div class="position-row" onclick="startEdit(${i});showPage('positions')">
+      <div class="dot" style="background:${a.color}"></div>
+      <div class="pos-info">
+        <div class="pos-name">${a.name}</div>
+        <div class="pos-meta"><span class="${badgeClass(a.type)}">${a.type}</span></div>
+      </div>
+      <div class="pos-right">
+        <div class="pos-value">${eur(val)}</div>
+        <div class="pos-return ${g>=0?'pos-color':'neg-color'}">${pct(gp)}</div>
+      </div>
+    </div>`;
+  }).join('');
+
+  // Charts
+  const months = ['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
+  const now = new Date(); const cm = now.getMonth();
+  const labels = [], vals = [];
+  let v = tv * 0.82;
+  for (let i = 2; i >= 0; i--) { labels.push(months[(cm-i+12)%12]); v += monthlyRate() + v*(0.07/12); vals.push(Math.round(v)); }
+  vals[vals.length-1] = Math.round(tv);
+
+  if (chartGrowth) chartGrowth.destroy();
+  chartGrowth = new Chart(document.getElementById('chartGrowth').getContext('2d'), {
+    type: 'line',
+    data: { labels, datasets: [{ data: vals, borderColor: '#378ADD', backgroundColor: 'rgba(55,138,221,0.1)', fill: true, tension: 0.4, pointRadius: 4, pointBackgroundColor: '#378ADD' }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+      scales: { x: { grid: { display: false }, ticks: { font: { size: 11 } } }, y: { ticks: { callback: v => '€'+(v/1000).toFixed(0)+'k', font: { size: 11 } }, grid: { color: 'rgba(128,128,128,0.1)' } } }
+    }
+  });
+
+  if (chartAlloc) chartAlloc.destroy();
+  chartAlloc = new Chart(document.getElementById('chartAlloc').getContext('2d'), {
+    type: 'doughnut',
+    data: { labels: portfolio.map(a=>a.name), datasets: [{ data: portfolio.map(a=>Math.round(a.shares*a.price)), backgroundColor: portfolio.map(a=>a.color), borderWidth: 2, borderColor: 'transparent' }] },
+    options: { responsive: true, maintainAspectRatio: false, cutout: '65%', plugins: { legend: { display: false } } }
+  });
+}
+
+function renderPositions() {
+  document.getElementById('positions-list').innerHTML = portfolio.map((a,i) => {
+    const val = a.shares * a.price, cost = a.shares * (a.costBasis || a.buyPrice), g = val - cost, gp = (g/cost)*100;
+    return `<div class="position-row" onclick="startEdit(${i})">
+      <div class="dot" style="background:${a.color}"></div>
+      <div class="pos-info">
+        <div class="pos-name">${a.name}</div>
+        <div class="pos-meta">${fmt(a.shares, a.shares%1===0?0:4)} Anteile · Kurs ${eur(a.price)}</div>
+      </div>
+      <div class="pos-right">
+        <div class="pos-value">${eur(val)}</div>
+        <div class="pos-return ${g>=0?'pos-color':'neg-color'}">${eur(g)} (${pct(gp)})</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderSavings() {
+  const m = monthlyRate();
+  document.getElementById('savings-metrics').innerHTML = `
+    <div class="metric"><div class="metric-label">Sparrate/Mo.</div><div class="metric-value">${eur(m)}</div></div>
+    <div class="metric"><div class="metric-label">Pro Jahr</div><div class="metric-value">${eur(m*12)}</div></div>
+    <div class="metric"><div class="metric-label">Pläne</div><div class="metric-value">${savingsPlans.length}</div></div>
+  `;
+  document.getElementById('savings-list').innerHTML = savingsPlans.map((p,i) => {
+    const a = portfolio[p.assetIndex];
+    return `<div class="savings-row">
+      <div class="savings-row-top">
+        <div style="display:flex;align-items:center;gap:8px">
+          <div class="dot" style="background:${a?a.color:'#888'}"></div>
+          <span style="font-size:14px;font-weight:500">${a?a.name:'Unbekannt'}</span>
+        </div>
+        <span style="font-size:15px;font-weight:500">${eur(p.amount)}</span>
+      </div>
+      <div class="savings-row-bot">
+        <span>${p.interval}</span>
+        <span>Nächste: ${p.nextDate}</span>
+        <span class="pos-color">Gesamt: ${eur(p.invested)}</span>
+        <button class="btn-danger-sm" onclick="deletePlan(${i})">Löschen</button>
+      </div>
+    </div>`;
+  }).join('') || '<div style="color:var(--text-secondary);font-size:13px;padding:8px 0">Noch keine Sparpläne angelegt.</div>';
+
+  const sel = document.getElementById('sp-asset');
+  if (sel) sel.innerHTML = portfolio.map((a,i) => `<option value="${i}">${a.name}</option>`).join('');
+}
+
+function renderMonthly() {
+  const months = ['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
+  const now = new Date(); const cm = now.getMonth();
+  const tv = totalValue();
+  const avgRet = portfolio.reduce((s,a) => s + (a.shares*a.price/tv)*a.expectedReturn, 0);
+  const msp = monthlyRate();
+  const labels = [], vals = [], contribs = [];
+  let base = tv * 0.85;
+  for (let i = 5; i >= 0; i--) {
+    labels.push(months[(cm-i+12)%12]);
+    base += msp * (0.9 + Math.random()*0.05);
+    base *= (1 + (avgRet/12/100) * (0.6 + Math.random()*0.7));
+    vals.push(Math.round(base));
+    contribs.push(Math.round(msp));
+  }
+
+  document.getElementById('monthly-breakdown').innerHTML = labels.map((l,i) => {
+    const kg = i > 0 ? vals[i] - vals[i-1] - contribs[i] : 0;
+    return `<div class="month-row">
+      <span style="font-weight:500;min-width:36px">${l}</span>
+      <span class="month-detail">Sparplan <span style="color:var(--text-primary)">+${eur(contribs[i])}</span></span>
+      <span class="month-detail">Kurs <span class="${kg>=0?'pos-color':'neg-color'}">${kg>=0?'+':''}${eur(kg)}</span></span>
+      <span style="font-weight:500">${eur(vals[i])}</span>
+    </div>`;
+  }).join('');
+
+  if (chartMonthly) chartMonthly.destroy();
+  chartMonthly = new Chart(document.getElementById('chartMonthly').getContext('2d'), {
+    type: 'bar',
+    data: { labels, datasets: [
+      { label: 'Portfoliowert', data: vals, backgroundColor: '#378ADD', borderRadius: 5 },
+      { label: 'Sparplanbeitrag', data: contribs, backgroundColor: '#1D9E75', borderRadius: 5 }
+    ]},
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+      scales: { x: { grid: { display: false } }, y: { ticks: { callback: v => '€'+(v/1000).toFixed(0)+'k', font:{size:11} }, grid: { color: 'rgba(128,128,128,0.1)' } } }
+    }
+  });
+
+  const fLabels = [], fVals = [], fLow = [], fHigh = [];
+  let fv = tv;
+  const fret = avgRet / 12 / 100;
+  for (let i = 0; i < 13; i++) {
+    fLabels.push(months[(cm+i)%12]);
+    fVals.push(Math.round(fv));
+    fLow.push(Math.round(fv * (1 - 0.005*i)));
+    fHigh.push(Math.round(fv * (1 + 0.005*i)));
+    fv = fv * (1 + fret) + msp;
+  }
+
+  document.getElementById('forecast-legend').innerHTML = `
+    <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:2px;background:#378ADD;display:inline-block"></span>Prognose</span>
+    <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:2px;background:#D85A30;display:inline-block;border-top:1px dashed #D85A30;background:none"></span>Pessimistisch</span>
+    <span style="display:flex;align-items:center;gap:4px"><span style="width:10px;height:2px;background:#1D9E75;display:inline-block;border-top:1px dashed #1D9E75;background:none"></span>Optimistisch</span>
+  `;
+
+  if (chartForecast) chartForecast.destroy();
+  chartForecast = new Chart(document.getElementById('chartForecast').getContext('2d'), {
+    type: 'line',
+    data: { labels: fLabels, datasets: [
+      { label: 'Prognose', data: fVals, borderColor: '#378ADD', backgroundColor: 'rgba(55,138,221,0.08)', fill: true, tension: 0.4, pointRadius: 2 },
+      { label: 'Pessimistisch', data: fLow, borderColor: '#D85A30', borderDash: [4,4], fill: false, tension: 0.4, pointRadius: 0 },
+      { label: 'Optimistisch', data: fHigh, borderColor: '#1D9E75', borderDash: [4,4], fill: false, tension: 0.4, pointRadius: 0 }
+    ]},
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+      scales: { x: { grid: { display: false }, ticks: { font:{size:11} } }, y: { ticks: { callback: v => '€'+(v/1000).toFixed(0)+'k', font:{size:11} }, grid: { color: 'rgba(128,128,128,0.1)' } } }
+    }
+  });
+}
+
+function startEdit(i) {
+  editIndex = i; const a = portfolio[i];
+  document.getElementById('e-name').value = a.name;
+  document.getElementById('e-type').value = a.type;
+  document.getElementById('e-shares').value = a.shares;
+  document.getElementById('e-price').value = a.price;
+  document.getElementById('e-buy').value = a.costBasis || a.buyPrice;
+  document.getElementById('e-return').value = a.expectedReturn;
+  document.getElementById('e-div').value = a.dividend;
+  document.getElementById('edit-overlay').classList.add('open');
+}
+
+function closeEdit() { document.getElementById('edit-overlay').classList.remove('open'); editIndex = -1; }
+
+function saveEdit() {
+  if (editIndex < 0) return;
+  portfolio[editIndex] = { ...portfolio[editIndex],
+    name: document.getElementById('e-name').value,
+    type: document.getElementById('e-type').value,
+    shares: parseFloat(document.getElementById('e-shares').value) || 0,
+    price: parseFloat(document.getElementById('e-price').value) || 0,
+    costBasis: parseFloat(document.getElementById('e-buy').value) || 0,
+    buyPrice: parseFloat(document.getElementById('e-buy').value) || 0,
+    expectedReturn: parseFloat(document.getElementById('e-return').value) || 5,
+    dividend: parseFloat(document.getElementById('e-div').value) || 0,
+  };
+  save(); closeEdit(); renderPositions(); renderHeader();
+}
+
+function deleteFromEdit() {
+  if (editIndex < 0 || !confirm('Position wirklich löschen?')) return;
+  savingsPlans = savingsPlans.filter(p => p.assetIndex !== editIndex)
+    .map(p => ({ ...p, assetIndex: p.assetIndex > editIndex ? p.assetIndex - 1 : p.assetIndex }));
+  portfolio.splice(editIndex, 1);
+  save(); closeEdit(); renderPositions(); renderHeader();
+}
+
+function addPosition() {
+  const n = document.getElementById('f-name').value.trim();
+  if (!n) { alert('Bitte einen Namen eingeben.'); return; }
+  const shares = parseFloat(document.getElementById('f-shares').value) || 0;
+  const price = parseFloat(document.getElementById('f-price').value) || 0;
+  const buy = parseFloat(document.getElementById('f-buy').value) || 0;
+  const cost = parseFloat(document.getElementById('f-cost').value) || (shares * buy);
+  portfolio.push({ name: n, type: document.getElementById('f-type').value, shares, price,
+    buyPrice: buy, costBasis: cost / (shares || 1),
+    expectedReturn: parseFloat(document.getElementById('f-return').value) || 5,
+    dividend: parseFloat(document.getElementById('f-div').value) || 0,
+    color: document.getElementById('f-color').value
+  });
+  save();
+  ['f-name','f-shares','f-price','f-buy','f-cost','f-return','f-div'].forEach(id => document.getElementById(id).value = '');
+  showPage('overview');
+}
+
+function toggleAddSavings() {
+  const el = document.getElementById('add-savings-card');
+  el.style.display = el.style.display === 'none' ? 'block' : 'none';
+  if (el.style.display === 'block') {
+    const sel = document.getElementById('sp-asset');
+    sel.innerHTML = portfolio.map((a,i) => `<option value="${i}">${a.name}</option>`).join('');
+  }
+}
+
+function addSavingsPlan() {
+  const amount = parseFloat(document.getElementById('sp-amount').value) || 0;
+  if (!amount) { alert('Bitte Betrag eingeben.'); return; }
+  savingsPlans.push({ assetIndex: parseInt(document.getElementById('sp-asset').value),
+    amount, interval: document.getElementById('sp-interval').value,
+    nextDate: document.getElementById('sp-next').value || '2026-06-01', invested: 0 });
+  save(); toggleAddSavings(); renderSavings();
+}
+
+function deletePlan(i) { savingsPlans.splice(i, 1); save(); renderSavings(); }
+
+// Init
+renderHeader();
+renderOverview();
+
+// Service Worker
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
